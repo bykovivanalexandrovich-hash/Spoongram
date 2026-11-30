@@ -1,0 +1,50 @@
+name: Build Spoongram
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK parts
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Get Telegram 13.3.1 source (pinned commit)
+        run: |
+          mkdir telegram && cd telegram
+          git init -q
+          git remote add origin https://github.com/DrKLO/Telegram.git
+          git fetch --depth 1 origin 5fc363df8fdccbe9bf636a4be1a958c2832f3cd5
+          git checkout -q FETCH_HEAD
+
+      - name: Apply Spoongram patch
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: python3 apply.py telegram overlay
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        working-directory: telegram
+        run: ./gradlew :TMessagesProj_App:assembleAfatRelease --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spoongram-13.3.1
+          path: telegram/TMessagesProj_App/build/outputs/apk/afat/release/app.apk
